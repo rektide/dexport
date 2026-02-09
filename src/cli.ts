@@ -1,12 +1,21 @@
 #!/usr/bin/env node
 import { cli, define } from 'gunshi';
 import { HTMLRewriter } from 'html-rewriter-wasm';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { access, mkdir, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 
 type OverwriteMode = 'ignore' | 'cache' | 'update';
 
 type LinkPredicate = (url: URL, baseUrl: URL) => boolean;
+
+interface PageStats {
+  url: string;
+  path: string;
+  size: number;
+  links: number;
+  assets: number;
+  cached: boolean;
+}
 
 function originPredicate(baseUrl: URL): LinkPredicate {
   return (url) => url.origin === baseUrl.origin;
@@ -23,48 +32,76 @@ function getDefaultOutput(url: URL): string {
   return parts.length > 0 ? parts[parts.length - 1] : url.hostname;
 }
 
-async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate, queue: Set<string>, processed: Set<string>, overwrite: OverwriteMode) {
-  if (processed.has(url.href)) return;
-  
-  processed.add(url.href);
-  
-  let filePath = url.pathname;
-  if (filePath.endsWith('/') || filePath === '') {
-    filePath = filePath + 'index.html';
-  } else if (!filePath.endsWith('.html') && !filePath.endsWith('.htm')) {
-    filePath = filePath + '.html';
-  }
-  
-  const outputPath = join(outputDir, url.hostname, filePath);
-  
-  let html: string;
+async function logFileStats(stats: PageStats) {
+  console.log(JSON.stringify(stats));
+}
+
+async function downloadAsset(url: URL, outputDir: string, overwrite: OverwriteMode): Promise<boolean> {
+  const assetOutputPath = join(outputDir, url.hostname, url.pathname);
   
   try {
-    await access(outputPath);
+    await access(assetOutputPath);
     
     if (overwrite === 'ignore') {
-      return;
+      const assetStats = await stat(assetOutputPath);
+      logFileStats({
+        url: url.href,
+        path: assetOutputPath,
+        size: assetStats.size,
+        links: 0,
+        assets: 0,
+        cached: true,
+      });
+      return true;
     }
     
     if (overwrite === 'cache') {
-      html = await readFile(outputPath, 'utf-8');
-    } else {
-      const response = await fetch(url.href);
-      if (!response.ok) {
-        return;
-      }
-      html = await response.text();
-      await writeFile(outputPath, html);
+      const assetStats = await stat(assetOutputPath);
+      logFileStats({
+        url: url.href,
+        path: assetOutputPath,
+        size: assetStats.size,
+        links: 0,
+        assets: 0,
+        cached: true,
+      });
+      return true;
     }
-  } catch {
-    const response = await fetch(url.href);
-    if (!response.ok) {
-      return;
-    }
-    html = await response.text();
-    await mkdir(dirname(outputPath), { recursive: true });
-    await writeFile(outputPath, html);
+  } catch {}
+  
+  const response = await fetch(url.href);
+  if (!response.ok) {
+    return false;
   }
+  
+  const assetData = await response.arrayBuffer();
+  await mkdir(dirname(assetOutputPath), { recursive: true });
+  await writeFile(assetOutputPath, Buffer.from(assetData));
+  
+  logFileStats({
+    url: url.href,
+    path: assetOutputPath,
+    size: assetData.byteLength,
+    links: 0,
+    assets: 0,
+    cached: false,
+  });
+  
+  return true;
+}
+
+async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate, queue: Set<string>, processed: Set<string>, overwrite: OverwriteMode): Promise<void> {
+  const urlWithoutHash = url.href.split('#')[0];
+  if (processed.has(urlWithoutHash)) return;
+  
+  processed.add(urlWithoutHash);
+  
+  const response = await fetch(url.href);
+  if (!response.ok) {
+    return;
+  }
+  
+  const html = await response.text();
   
   const links = new Set<string>();
   const assets = new Set<string>();
@@ -78,7 +115,7 @@ async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate,
       
       try {
         const linkUrl = new URL(href, url);
-        if (predicate(linkUrl, url) && !processed.has(linkUrl.href)) {
+        if (predicate(linkUrl, url) && !processed.has(linkUrl.href.split('#')[0])) {
           links.add(linkUrl.href);
         }
       } catch {}
@@ -126,37 +163,73 @@ async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate,
   await rewriter.end();
   rewriter.free();
   
+  const urlPrefix = url.href.endsWith('/') ? url.href.slice(0, -1) : url.href;
+  const hasChildResources = [...links, ...assets].some((resource) => {
+    return resource.startsWith(urlPrefix + '/');
+  });
+  
+  let filePath = url.pathname;
+  if (filePath.endsWith('/') || filePath === '') {
+    filePath = filePath + 'index.html';
+  } else if (hasChildResources) {
+    filePath = filePath + '/index.html';
+  } else if (!filePath.endsWith('.html') && !filePath.endsWith('.htm')) {
+    filePath = filePath + '.html';
+  }
+  
+  const outputPath = join(outputDir, url.hostname, filePath);
+  
+  let cached = false;
+  
+  try {
+    await access(outputPath);
+    
+    if (overwrite === 'ignore') {
+      const fileStats = await stat(outputPath);
+      logFileStats({
+        url: url.href,
+        path: outputPath,
+        size: fileStats.size,
+        links: links.size,
+        assets: assets.size,
+        cached: true,
+      });
+      return;
+    }
+    
+    if (overwrite === 'cache') {
+      cached = true;
+    } else {
+      await mkdir(dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, html);
+    }
+  } catch {
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, html);
+  }
+  
   for (const link of links) {
-    if (!queue.has(link) && !processed.has(link)) {
-      queue.add(link);
+    const linkWithoutHash = link.split('#')[0];
+    if (!queue.has(linkWithoutHash) && !processed.has(linkWithoutHash)) {
+      queue.add(linkWithoutHash);
     }
   }
   
   for (const asset of assets) {
     try {
-      const assetPath = new URL(asset);
-      const assetOutputPath = join(outputDir, assetPath.hostname, assetPath.pathname);
-      
-      try {
-        await access(assetOutputPath);
-        
-        if (overwrite === 'ignore') {
-          continue;
-        }
-        
-        if (overwrite === 'cache') {
-          continue;
-        }
-      } catch {}
-      
-      const assetResponse = await fetch(asset);
-      if (assetResponse.ok) {
-        const assetData = await assetResponse.arrayBuffer();
-        await mkdir(dirname(assetOutputPath), { recursive: true });
-        await writeFile(assetOutputPath, Buffer.from(assetData));
-      }
+      await downloadAsset(new URL(asset), outputDir, overwrite);
     } catch {}
   }
+  
+  const fileStats = await stat(outputPath);
+  logFileStats({
+    url: url.href,
+    path: outputPath,
+    size: fileStats.size,
+    links: links.size,
+    assets: assets.size,
+    cached,
+  });
 }
 
 const command = define({
@@ -176,7 +249,7 @@ const command = define({
       return;
     }
     
-    const outputDir = output ?? getDefaultOutput(new URL(urlList[0]));
+    const outputDir = resolve(process.cwd(), output ?? getDefaultOutput(new URL(urlList[0])));
     const linkPredicate = predicate === 'origin' ? originPredicate(new URL(urlList[0])) : subtreePredicate(new URL(urlList[0]));
     
     const queue = new Set<string>(urlList);
@@ -189,7 +262,7 @@ const command = define({
       await scrapePage(new URL(nextUrl), outputDir, linkPredicate, queue, processed, overwrite as OverwriteMode);
     }
     
-    console.log(`Scraping complete. ${processed.size} pages processed.`);
+    console.error(`Scraping complete. ${processed.size} pages processed.`);
   },
 });
 
