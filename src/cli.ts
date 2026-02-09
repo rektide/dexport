@@ -16,6 +16,13 @@ function subtreePredicate(baseUrl: URL): LinkPredicate {
   return (url) => url.href.startsWith(baseUrl.href);
 }
 
+function getDefaultOutput(url: URL): string {
+  const pathname = url.pathname;
+  const cleanedPath = pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  const parts = cleanedPath.split('/').filter(Boolean);
+  return parts.length > 0 ? parts[parts.length - 1] : url.hostname;
+}
+
 async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate, queue: Set<string>, processed: Set<string>, overwrite: OverwriteMode) {
   if (processed.has(url.href)) return;
   
@@ -154,24 +161,32 @@ async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate,
 
 const command = define({
   args: {
-    url: { type: 'string', description: 'URL to start scraping', required: true },
-    output: { type: 'string', description: 'Output directory', required: true },
+    urls: { type: 'positional', description: 'URLs to scrape', multiple: true },
+    url: { type: 'string', description: 'URL to start scraping' },
+    output: { type: 'string', description: 'Output directory' },
     predicate: { type: 'string', description: 'Link predicate: origin or subtree', default: 'subtree' },
     overwrite: { type: 'string', description: 'Overwrite mode: ignore, cache, or update', default: 'cache' },
   },
   async run(ctx) {
-    const { url, output, predicate, overwrite } = ctx.values;
-    const baseUrl = new URL(url);
-    const linkPredicate = predicate === 'origin' ? originPredicate(baseUrl) : subtreePredicate(baseUrl);
+    const { url, urls, output, predicate, overwrite } = ctx.values;
+    const urlList = url ? [url] : (urls ?? []);
     
-    const queue = new Set<string>([baseUrl.href]);
+    if (urlList.length === 0) {
+      console.error('No URLs provided. Use positional arguments or --url.');
+      return;
+    }
+    
+    const outputDir = output ?? getDefaultOutput(new URL(urlList[0]));
+    const linkPredicate = predicate === 'origin' ? originPredicate(new URL(urlList[0])) : subtreePredicate(new URL(urlList[0]));
+    
+    const queue = new Set<string>(urlList);
     const processed = new Set<string>();
     
     while (queue.size > 0) {
       const nextUrl = Array.from(queue)[0];
       queue.delete(nextUrl);
       
-      await scrapePage(new URL(nextUrl), output, linkPredicate, queue, processed, overwrite as OverwriteMode);
+      await scrapePage(new URL(nextUrl), outputDir, linkPredicate, queue, processed, overwrite as OverwriteMode);
     }
     
     console.log(`Scraping complete. ${processed.size} pages processed.`);
