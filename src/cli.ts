@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { cli, define } from 'gunshi';
 import { HTMLRewriter } from 'html-rewriter-wasm';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+
+type OverwriteMode = 'ignore' | 'cache' | 'update';
 
 type LinkPredicate = (url: URL, baseUrl: URL) => boolean;
 
@@ -14,17 +16,10 @@ function subtreePredicate(baseUrl: URL): LinkPredicate {
   return (url) => url.href.startsWith(baseUrl.href);
 }
 
-async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate, queue: Set<string>, processed: Set<string>) {
+async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate, queue: Set<string>, processed: Set<string>, overwrite: OverwriteMode) {
   if (processed.has(url.href)) return;
   
   processed.add(url.href);
-  
-  const response = await fetch(url.href);
-  if (!response.ok) {
-    return;
-  }
-  
-  const html = await response.text();
   
   let filePath = url.pathname;
   if (filePath.endsWith('/') || filePath === '') {
@@ -34,8 +29,35 @@ async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate,
   }
   
   const outputPath = join(outputDir, url.hostname, filePath);
-  await mkdir(dirname(outputPath), { recursive: true });
-  await writeFile(outputPath, html);
+  
+  let html: string;
+  
+  try {
+    await access(outputPath);
+    
+    if (overwrite === 'ignore') {
+      return;
+    }
+    
+    if (overwrite === 'cache') {
+      html = await readFile(outputPath, 'utf-8');
+    } else {
+      const response = await fetch(url.href);
+      if (!response.ok) {
+        return;
+      }
+      html = await response.text();
+      await writeFile(outputPath, html);
+    }
+  } catch {
+    const response = await fetch(url.href);
+    if (!response.ok) {
+      return;
+    }
+    html = await response.text();
+    await mkdir(dirname(outputPath), { recursive: true });
+    await writeFile(outputPath, html);
+  }
   
   const links = new Set<string>();
   const assets = new Set<string>();
@@ -105,11 +127,24 @@ async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate,
   
   for (const asset of assets) {
     try {
+      const assetPath = new URL(asset);
+      const assetOutputPath = join(outputDir, assetPath.hostname, assetPath.pathname);
+      
+      try {
+        await access(assetOutputPath);
+        
+        if (overwrite === 'ignore') {
+          continue;
+        }
+        
+        if (overwrite === 'cache') {
+          continue;
+        }
+      } catch {}
+      
       const assetResponse = await fetch(asset);
       if (assetResponse.ok) {
         const assetData = await assetResponse.arrayBuffer();
-        const assetPath = new URL(asset);
-        const assetOutputPath = join(outputDir, assetPath.hostname, assetPath.pathname);
         await mkdir(dirname(assetOutputPath), { recursive: true });
         await writeFile(assetOutputPath, Buffer.from(assetData));
       }
@@ -122,9 +157,10 @@ const command = define({
     url: { type: 'string', description: 'URL to start scraping', required: true },
     output: { type: 'string', description: 'Output directory', required: true },
     predicate: { type: 'string', description: 'Link predicate: origin or subtree', default: 'subtree' },
+    overwrite: { type: 'string', description: 'Overwrite mode: ignore, cache, or update', default: 'cache' },
   },
   async run(ctx) {
-    const { url, output, predicate } = ctx.values;
+    const { url, output, predicate, overwrite } = ctx.values;
     const baseUrl = new URL(url);
     const linkPredicate = predicate === 'origin' ? originPredicate(baseUrl) : subtreePredicate(baseUrl);
     
@@ -135,7 +171,7 @@ const command = define({
       const nextUrl = Array.from(queue)[0];
       queue.delete(nextUrl);
       
-      await scrapePage(new URL(nextUrl), output, linkPredicate, queue, processed);
+      await scrapePage(new URL(nextUrl), output, linkPredicate, queue, processed, overwrite as OverwriteMode);
     }
     
     console.log(`Scraping complete. ${processed.size} pages processed.`);
