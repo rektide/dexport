@@ -250,7 +250,7 @@ const command = define({
       return;
     }
     
-    const outputDir = resolve(process.cwd(), output ?? getDefaultOutput(new URL(urlList[0])));
+    const outputDir = resolve(process.cwd(), output ?? '.');
     const linkPredicate = predicate === 'origin' ? originPredicate(new URL(urlList[0])) : subtreePredicate(new URL(urlList[0]));
     
     const queue = new Set<string>(urlList);
