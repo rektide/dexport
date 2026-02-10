@@ -4,6 +4,7 @@ import { logFileStats } from "../stats.ts";
 import { getPageOutputPath } from "../url/paths.ts";
 import { extractResources } from "./html.ts";
 import { downloadAsset } from "./downloader.ts";
+import { seenAssets } from "./seen.ts";
 
 async function scrapePage(
   url: URL,
@@ -84,6 +85,10 @@ async function scrapePage(
   }
 
   for (const asset of assets) {
+    if (seenAssets.has(asset)) continue;
+
+    seenAssets.add(asset);
+
     try {
       await downloadAsset(new URL(asset), outputDir, overwrite, stripHost, replacementHost);
     } catch {}
