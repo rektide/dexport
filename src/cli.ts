@@ -39,7 +39,7 @@ function getDefaultOutput(url: URL): string {
   return parts.length > 0 ? parts[parts.length - 1] : url.hostname;
 }
 
-function replaceHost(url: URL, newHost: string): URL {
+function applyReplaceHost(url: URL, newHost: string): URL {
   const newUrl = new URL(url.href);
   newUrl.hostname = newHost;
   return newUrl;
@@ -54,7 +54,7 @@ async function downloadAsset(
   outputDir: string,
   overwrite: OverwriteMode,
   stripHost: boolean,
-  replaceHost?: string,
+  replacementHost?: string,
 ): Promise<boolean> {
   const assetOutputPath = stripHost
     ? join(outputDir, url.pathname)
@@ -90,7 +90,7 @@ async function downloadAsset(
     }
   } catch {}
 
-  const fetchUrl = replaceHost ? replaceHost(url, replaceHost) : url;
+  const fetchUrl = replacementHost ? applyReplaceHost(url, replacementHost) : url;
   const response = await fetch(fetchUrl.href);
   if (!response.ok) {
     return false;
@@ -120,7 +120,7 @@ async function scrapePage(
   processed: Set<string>,
   overwrite: OverwriteMode,
   stripHost: boolean,
-  replaceHost?: string,
+  replacementHost?: string,
 ): Promise<void> {
   const urlWithoutHash = url.href.split("#")[0];
   if (processed.has(urlWithoutHash)) return;
@@ -146,8 +146,8 @@ async function scrapePage(
 
       try {
         let linkUrl = new URL(href, url);
-        if (replaceHost) {
-          linkUrl = replaceHost(linkUrl, replaceHost);
+        if (replacementHost) {
+          linkUrl = applyReplaceHost(linkUrl, replacementHost);
         }
         if (predicate(linkUrl, url) && !processed.has(linkUrl.href.split("#")[0])) {
           links.add(linkUrl.href);
@@ -163,8 +163,8 @@ async function scrapePage(
 
       try {
         let assetUrl = new URL(src, url);
-        if (replaceHost) {
-          assetUrl = replaceHost(assetUrl, replaceHost);
+        if (replacementHost) {
+          assetUrl = applyReplaceHost(assetUrl, replacementHost);
         }
         assets.add(assetUrl.href);
       } catch {}
@@ -178,8 +178,38 @@ async function scrapePage(
 
       try {
         let assetUrl = new URL(href, url);
-        if (replaceHost) {
-          assetUrl = replaceHost(assetUrl, replaceHost);
+        if (replacementHost) {
+          assetUrl = applyReplaceHost(assetUrl, replacementHost);
+        }
+        assets.add(assetUrl.href);
+      } catch {}
+    },
+  });
+
+  rewriter.on("script[src]", {
+    element(element) {
+      const src = element.getAttribute("src");
+      if (!src) return;
+
+      try {
+        let assetUrl = new URL(src, url);
+        if (replacementHost) {
+          assetUrl = applyReplaceHost(assetUrl, replacementHost);
+        }
+        assets.add(assetUrl.href);
+      } catch {}
+    },
+  });
+
+  rewriter.on("link[href]", {
+    element(element) {
+      const href = element.getAttribute("href");
+      if (!href) return;
+
+      try {
+        let assetUrl = new URL(src, url);
+        if (replacementHost) {
+          assetUrl = applyReplaceHost(assetUrl, replacementHost);
         }
         assets.add(assetUrl.href);
       } catch {}
@@ -262,7 +292,7 @@ async function scrapePage(
 
   for (const asset of assets) {
     try {
-      await downloadAsset(new URL(asset), outputDir, overwrite, stripHost, replaceHost);
+      await downloadAsset(new URL(asset), outputDir, overwrite, stripHost, replacementHost);
     } catch {}
   }
 
@@ -296,7 +326,7 @@ const command = define({
     "replace-host": { type: "string", description: "Replace hostname in URLs with specified hostname" },
   },
   async run(ctx) {
-    const { url, urls, output, predicate, overwrite, "strip-host": stripHost, "replace-host": replaceHost } = ctx.values;
+    const { url, urls, output, predicate, overwrite, "strip-host": stripHost, "replace-host": replacementHost } = ctx.values;
     const urlList = url ? [url] : (urls ?? []);
 
     if (urlList.length === 0) {
@@ -307,9 +337,9 @@ const command = define({
     const outputDir = resolve(process.cwd(), output ?? ".");
     const parsedUrls = urlList.map((u) => ensureUrl(u));
 
-    if (replaceHost) {
+    if (replacementHost) {
       for (let i = 0; i < parsedUrls.length; i++) {
-        parsedUrls[i] = replaceHost(parsedUrls[i], replaceHost);
+        parsedUrls[i] = applyReplaceHost(parsedUrls[i], replacementHost);
       }
     }
 
@@ -326,8 +356,8 @@ const command = define({
       queue.delete(nextUrl);
 
       let urlObj = ensureUrl(nextUrl);
-      if (replaceHost) {
-        urlObj = replaceHost(urlObj, replaceHost);
+      if (replacementHost) {
+        urlObj = applyReplaceHost(urlObj, replacementHost);
       }
 
       await scrapePage(
@@ -338,7 +368,7 @@ const command = define({
         processed,
         overwrite as OverwriteMode,
         stripHost,
-        replaceHost,
+        replacementHost,
       );
     }
 
