@@ -323,10 +323,21 @@ const command = define({
       default: "cache",
     },
     "strip-host": { type: "boolean", description: "Remove hostname from output paths" },
-    "replace-host": { type: "string", description: "Replace hostname in URLs with specified hostname" },
+    "replace-host": {
+      type: "string",
+      description: "Replace hostname in URLs with specified hostname",
+    },
   },
   async run(ctx) {
-    const { url, urls, output, predicate, overwrite, "strip-host": stripHost, "replace-host": replacementHost } = ctx.values;
+    const {
+      url,
+      urls,
+      output,
+      predicate,
+      overwrite,
+      "strip-host": stripHost,
+      "replace-host": replacementHost,
+    } = ctx.values;
     const urlList = url ? [url] : (urls ?? []);
 
     if (urlList.length === 0) {
@@ -344,9 +355,7 @@ const command = define({
     }
 
     const linkPredicate =
-      predicate === "origin"
-        ? originPredicate(parsedUrls[0])
-        : subtreePredicate(parsedUrls[0]);
+      predicate === "origin" ? originPredicate(parsedUrls[0]) : subtreePredicate(parsedUrls[0]);
 
     const queue = new Set<string>(parsedUrls.map((u) => u.href));
     const processed = new Set<string>();
