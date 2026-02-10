@@ -1,8 +1,8 @@
-type OverwriteMode = "ignore" | "cache" | "update";
+export type OverwriteMode = "ignore" | "cache" | "update";
 
-type LinkPredicate = (url: URL, baseUrl: URL) => boolean;
+export type LinkPredicate = (url: URL, baseUrl: URL) => boolean;
 
-interface PageStats {
+export interface PageStats {
   url: string;
   path: string;
   size: number;
