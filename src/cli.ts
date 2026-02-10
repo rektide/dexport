@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { cli, define } from "gunshi";
+import { realpath } from "node:fs/promises";
 import type { OverwriteMode, LinkPredicate } from "./types.ts";
 import { ensureUrl, applyReplaceHost } from "./url/util.ts";
 import { originPredicate, subtreePredicate } from "./url/predicates.ts";
@@ -83,6 +84,6 @@ const command = define({
   },
 });
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url === `file://${await realpath(process.argv[1])}`) {
   await cli(process.argv.slice(2), command);
 }
