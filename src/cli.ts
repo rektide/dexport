@@ -36,8 +36,8 @@ async function logFileStats(stats: PageStats) {
   console.log(JSON.stringify(stats));
 }
 
-async function downloadAsset(url: URL, outputDir: string, overwrite: OverwriteMode): Promise<boolean> {
-  const assetOutputPath = join(outputDir, url.hostname, url.pathname);
+async function downloadAsset(url: URL, outputDir: string, overwrite: OverwriteMode, stripHost: boolean): Promise<boolean> {
+  const assetOutputPath = stripHost ? join(outputDir, url.pathname) : join(outputDir, url.hostname, url.pathname);
   
   try {
     await access(assetOutputPath);
@@ -90,7 +90,7 @@ async function downloadAsset(url: URL, outputDir: string, overwrite: OverwriteMo
   return true;
 }
 
-async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate, queue: Set<string>, processed: Set<string>, overwrite: OverwriteMode): Promise<void> {
+async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate, queue: Set<string>, processed: Set<string>, overwrite: OverwriteMode, stripHost: boolean): Promise<void> {
   const urlWithoutHash = url.href.split('#')[0];
   if (processed.has(urlWithoutHash)) return;
   
@@ -177,7 +177,7 @@ async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate,
     filePath = filePath + '.html';
   }
   
-  const outputPath = join(outputDir, url.hostname, filePath);
+  const outputPath = stripHost ? join(outputDir, filePath) : join(outputDir, url.hostname, filePath);
   
   let cached = false;
   
@@ -217,7 +217,7 @@ async function scrapePage(url: URL, outputDir: string, predicate: LinkPredicate,
   
   for (const asset of assets) {
     try {
-      await downloadAsset(new URL(asset), outputDir, overwrite);
+      await downloadAsset(new URL(asset), outputDir, overwrite, stripHost);
     } catch {}
   }
   
@@ -239,9 +239,10 @@ const command = define({
     output: { type: 'string', description: 'Output directory' },
     predicate: { type: 'string', description: 'Link predicate: origin or subtree', default: 'subtree' },
     overwrite: { type: 'string', description: 'Overwrite mode: ignore, cache, or update', default: 'cache' },
+    stripHost: { type: 'boolean', description: 'Remove hostname from output paths' },
   },
   async run(ctx) {
-    const { url, urls, output, predicate, overwrite } = ctx.values;
+    const { url, urls, output, predicate, overwrite, stripHost } = ctx.values;
     const urlList = url ? [url] : (urls ?? []);
     
     if (urlList.length === 0) {
@@ -259,7 +260,7 @@ const command = define({
       const nextUrl = Array.from(queue)[0];
       queue.delete(nextUrl);
       
-      await scrapePage(new URL(nextUrl), outputDir, linkPredicate, queue, processed, overwrite as OverwriteMode);
+      await scrapePage(new URL(nextUrl), outputDir, linkPredicate, queue, processed, overwrite as OverwriteMode, stripHost);
     }
     
     console.error(`Scraping complete. ${processed.size} pages processed.`);
