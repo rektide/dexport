@@ -1,33 +1,33 @@
 {
-	"name": "dexport",
-	"version": "1.0.0",
-	"description": "",
-	"main": "src/cli.js",
-	"scripts": {
-		"test": "echo \"Error: no test specified\" && exit 1",
-		"lint": "oxlint",
-		"fmt": "oxfmt ."
-	},
-	"bin": {
-		"dexport": "src/cli.ts"
-	},
-	"repository": {
-		"type": "git",
-		"url": "git+https://github.com/rektide/dexport.git"
-	},
-	"keywords": [],
-	"author": "rektide de la faye",
-	"license": "MIT",
-	"type": "module",
-	"bugs": {
-		"url": "https://github.com/rektide/dexport/issues"
-	},
-	"homepage": "https://github.com/rektide/dexport#readme",
-	"module": "dexport.js",
-	"devDependencies": {
-		"gunshi": "^0.28.0",
-		"html-rewriter-wasm": "^0.4.1",
-		"oxfmt": "^0.28.0",
-		"oxlint": "^1.43.0"
-	}
+  "name": "dexport",
+  "version": "1.0.0",
+  "description": "",
+  "keywords": [],
+  "homepage": "https://github.com/rektide/dexport#readme",
+  "bugs": {
+    "url": "https://github.com/rektide/dexport/issues"
+  },
+  "license": "MIT",
+  "author": "rektide de la faye",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rektide/dexport.git"
+  },
+  "bin": {
+    "dexport": "src/cli.ts"
+  },
+  "type": "module",
+  "main": "src/cli.js",
+  "module": "dexport.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "lint": "oxlint",
+    "fmt": "oxfmt ."
+  },
+  "devDependencies": {
+    "gunshi": "^0.28.0",
+    "html-rewriter-wasm": "^0.4.1",
+    "oxfmt": "^0.28.0",
+    "oxlint": "^1.43.0"
+  }
 }
