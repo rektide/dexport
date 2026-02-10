@@ -1,7 +1,6 @@
 import { access, mkdir, stat, writeFile } from "node:fs/promises";
-import type { OverwriteMode, PageStats, LinkPredicate } from "../types.ts";
+import type { OverwriteMode, LinkPredicate } from "../types.ts";
 import { logFileStats } from "../stats.ts";
-import { applyReplaceHost } from "../url/util.ts";
 import { getPageOutputPath } from "../url/paths.ts";
 import { extractResources } from "./html.ts";
 import { downloadAsset } from "./downloader.ts";
