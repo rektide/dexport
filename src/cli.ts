@@ -239,10 +239,10 @@ const command = define({
     output: { type: 'string', description: 'Output directory' },
     predicate: { type: 'string', description: 'Link predicate: origin or subtree', default: 'subtree' },
     overwrite: { type: 'string', description: 'Overwrite mode: ignore, cache, or update', default: 'cache' },
-    stripHost: { type: 'boolean', description: 'Remove hostname from output paths' },
+    'strip-host': { type: 'boolean', description: 'Remove hostname from output paths' },
   },
   async run(ctx) {
-    const { url, urls, output, predicate, overwrite, stripHost } = ctx.values;
+    const { url, urls, output, predicate, overwrite, 'strip-host': stripHost } = ctx.values;
     const urlList = url ? [url] : (urls ?? []);
     
     if (urlList.length === 0) {
