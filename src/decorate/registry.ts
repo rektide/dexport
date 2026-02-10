@@ -1,15 +1,7 @@
 import { HTMLRewriter } from "html-rewriter-wasm";
 import { Decorator, DecoratorResult } from "./types.ts";
 
-const decorators = new Map<string, Decorator>();
-
-export function registerDecorator(decorator: Decorator): void {
-  decorators.set(decorator.name, decorator);
-}
-
-export function getDecorator(name: string): Decorator | undefined {
-  return decorators.get(name);
-}
+export const decorators = new Map<string, Decorator>();
 
 export async function decorateHtml(html: string): Promise<DecoratorResult> {
   const result: DecoratorResult = {};
