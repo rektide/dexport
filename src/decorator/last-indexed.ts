@@ -1,5 +1,6 @@
 import { HTMLRewriter } from "html-rewriter-wasm";
 import { Decorator, DecoratorResult } from "../decorate/types.ts";
+import { decorators } from "../decorate/registry.ts";
 
 export const lastIndexedDecorator: Decorator = {
   name: "last-indexed",
@@ -27,3 +28,5 @@ export const lastIndexedDecorator: Decorator = {
     };
   },
 };
+
+decorators.set(lastIndexedDecorator.name, lastIndexedDecorator);
